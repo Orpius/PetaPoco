@@ -685,7 +685,8 @@ namespace PetaPoco
         /// </returns>
         /// <exception cref="InvalidOperationException">The result set is empty, or the result set contains more than one
         /// record.</exception>
-        Task<T> SingleAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(CancellationToken cancellationToken, QueryOptions queryOptions, string sql, params object[] args);
+        Task<T> SingleAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+            CancellationToken cancellationToken, QueryOptions queryOptions, string sql, params object[] args);
 
         #endregion
 
@@ -733,6 +734,23 @@ namespace PetaPoco
         /// </returns>
         /// <exception cref="InvalidOperationException">The result set contains more than one record.</exception>
         Task<T> SingleOrDefaultAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(CancellationToken cancellationToken, string sql, params object[] args);
+
+        /// <summary>
+        /// [DV]
+        /// Asynchronously returns the only record that matches the specified query, or a default value if the result set is empty; this
+        /// method throws an exception if there is more than one matching record.
+        /// </summary>
+        /// <typeparam name="T">The POCO type representing a single result record.</typeparam>
+        /// <param name="cancellationToken">A cancellation token that can be used to cancel the operation.</param>
+        /// <param name="sql">The SQL query string.</param>
+        /// <param name="args">The parameters to embed in the SQL string.</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation. The task result contains default(T) if no record is found; otherwise, the
+        /// single result returned by the specified query.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">The result set contains more than one record.</exception>
+        Task<T> SingleOrDefaultAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+            CancellationToken cancellationToken, QueryOptions queryOptions, string sql, params object[] args);
 
         #endregion
 

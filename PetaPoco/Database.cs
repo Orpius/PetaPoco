@@ -1967,6 +1967,12 @@ namespace PetaPoco
         /// <inheritdoc/>
         public async Task<T> SingleOrDefaultAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(CancellationToken cancellationToken, string sql, params object[] args)
             => (await FetchAsync<T>(cancellationToken, sql, args).ConfigureAwait(false)).SingleOrDefault();
+
+        // [DV]
+        /// <inheritdoc/>
+        public async Task<T> SingleOrDefaultAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+            CancellationToken cancellationToken, QueryOptions queryOptions, string sql, params object[] args)
+            => (await FetchAsync<T>(cancellationToken, queryOptions, sql, args).ConfigureAwait(false)).SingleOrDefault();
 #endif
 
         private Sql GenerateSingleByKeySql<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(object primaryKey)
