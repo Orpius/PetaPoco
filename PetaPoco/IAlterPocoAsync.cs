@@ -63,6 +63,45 @@ namespace PetaPoco
         /// </returns>
         Task<object> InsertAsync(CancellationToken cancellationToken, string tableName, string primaryKeyName, bool autoIncrement, object poco);
 
+        #region [DV] These are to support WHERE clauses for inserts.
+
+        /// <summary>
+        /// Asynchronously inserts a POCO using an additional SQL suffix.
+        /// </summary>
+        /// <param name="poco">The POCO to insert.</param>
+        /// <param name="sqlSuffix">
+        /// The SQL appended to the generated SELECT expression list,
+        /// such as a WHERE clause.
+        /// The resulting statement must affect at most one row.
+        /// </param>
+        /// <param name="arguments">The parameters referenced by the SQL suffix.</param>
+        /// <returns>
+        /// The primary key value, or null if no primary key value is returned.
+        /// </returns>
+        Task<object> InsertAsync(object poco,
+                                 string sqlSuffix,
+                                 params object[] arguments);
+
+        /// <summary>
+        /// Asynchronously inserts a POCO using an additional SQL suffix.
+        /// </summary>
+        /// <param name="token">A cancellation token.</param>
+        /// <param name="poco">The POCO to insert.</param>
+        /// <param name="sqlSuffix">
+        /// The SQL appended to the generated SELECT expression list,
+        /// such as a WHERE clause.
+        /// The resulting statement must affect at most one row.
+        /// </param>
+        /// <param name="arguments">The parameters referenced by the SQL suffix.</param>
+        /// <returns>
+        /// The primary key value, or null if no primary key value is returned.
+        /// </returns>
+        Task<object> InsertAsync(CancellationToken token,
+                                 object poco,
+                                 string sqlSuffix,
+                                 params object[] arguments);
+        #endregion
+
         #endregion
 
         #region UpdateAsync

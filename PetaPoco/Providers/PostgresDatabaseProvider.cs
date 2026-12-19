@@ -46,7 +46,8 @@ namespace PetaPoco.Providers
         {
             if (primaryKeyName != null)
             {
-                cmd.CommandText += $"returning {EscapeSqlIdentifier(primaryKeyName)} as NewID";
+                /* [DV] Add leading space to prevent issue with WHERE clause, such as `WHERE @0 = @1returning "Id" as NewID` */
+                cmd.CommandText += $" returning {EscapeSqlIdentifier(primaryKeyName)} as NewID";
                 return ExecuteScalarHelper(db, cmd);
             }
 
@@ -60,7 +61,8 @@ namespace PetaPoco.Providers
         {
             if (primaryKeyName != null)
             {
-                cmd.CommandText += $"returning {EscapeSqlIdentifier(primaryKeyName)} as NewID";
+                /* [DV] Add leading space to prevent issue with WHERE clause, such as `WHERE @0 = @1returning "Id" as NewID` */
+                cmd.CommandText += $" returning {EscapeSqlIdentifier(primaryKeyName)} as NewID";
                 return await ExecuteScalarHelperAsync(cancellationToken, db, cmd).ConfigureAwait(false);
             }
 

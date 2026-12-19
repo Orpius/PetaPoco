@@ -46,7 +46,9 @@ namespace PetaPoco.Providers
         {
             if (primaryKeyName != null)
             {
-                cmd.CommandText += ";\nSELECT last_insert_rowid();";
+                //cmd.CommandText += ";\nSELECT last_insert_rowid();";
+                /* [DV] The next line is to support insert with a WHERE clause. */
+                cmd.CommandText += ";\nSELECT CASE WHEN changes() > 0 THEN last_insert_rowid() ELSE NULL END;";
                 return await ExecuteScalarHelperAsync(cancellationToken, db, cmd);
             }
 

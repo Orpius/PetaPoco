@@ -21,7 +21,7 @@ namespace PetaPoco
     /// <summary>
     /// Represents the core functionality and implementation of PetaPoco.
     /// </summary>
-    public class Database : IDatabase
+    public partial class Database : IDatabase
     {
         #region Member Fields
 
@@ -2210,40 +2210,72 @@ namespace PetaPoco
         }
 #endif
 
-        private void PrepareExecuteInsert(string tableName, string primaryKeyName, bool autoIncrement, object poco, PocoData pd, List<string> names, List<string> values, IDbCommand cmd)
+        void PrepareExecuteInsert(string tableName,
+                                  string primaryKeyName,
+                                  bool autoIncrement,
+                                  object poco,
+                                  PocoData pocoData,
+                                  List<string> names,
+                                  List<string> values,
+                                  IDbCommand command)
         {
-            var index = 0;
-            foreach (var i in pd.Columns)
-            {
-                // Don't insert result columns
-                if (i.Value.ResultColumn)
-                    continue;
+            /* [DV] Support insertions with a SQL suffix. */
+            var sqlSuffix = command.CommandText;
+            var index = command.Parameters.Count;
 
-                // Don't insert the primary key (except under oracle where we need bring in the next sequence value)
-                if (autoIncrement && primaryKeyName != null && string.Compare(i.Key, primaryKeyName, StringComparison.OrdinalIgnoreCase) == 0)
+            foreach (var column in pocoData.Columns)
+            {
+                /* Don't insert result columns. */
+                if (column.Value.ResultColumn)
                 {
-                    // Setup auto increment expression
-                    var autoIncExpression = _provider.GetAutoIncrementExpression(pd.TableInfo);
-                    if (autoIncExpression != null)
+                    continue;
+                }
+
+                /* Don't insert the primary key, except where an auto-increment
+                   expression is required, such as an Oracle sequence. */
+                if (autoIncrement &&
+                    primaryKeyName != null &&
+                    string.Compare(column.Key, primaryKeyName, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    var autoIncrementExpression = _provider.GetAutoIncrementExpression(pocoData.TableInfo);
+
+                    if (autoIncrementExpression != null)
                     {
-                        names.Add(_provider.EscapeSqlIdentifier(i.Key));
-                        values.Add(autoIncExpression);
+                        names.Add(_provider.EscapeSqlIdentifier(column.Key));
+                        values.Add(autoIncrementExpression);
                     }
 
                     continue;
                 }
 
-                names.Add(_provider.EscapeSqlIdentifier(i.Key));
-                values.Add(string.Format(i.Value.InsertTemplate ?? "{0}{1}", _paramPrefix, index++));
-                AddParameter(cmd, i.Value.GetValue(poco), i.Value);
+                names.Add(_provider.EscapeSqlIdentifier(column.Key));
+                values.Add(string.Format(
+                    column.Value.InsertTemplate ?? "{0}{1}", _paramPrefix, index++));
+
+                AddParameter(command, column.Value.GetValue(poco), column.Value);
             }
 
             var outputClause = string.Empty;
-            if (autoIncrement)
-                outputClause = _provider.GetInsertOutputClause(primaryKeyName);
 
-            cmd.CommandText =
-                $"INSERT INTO {_provider.EscapeTableName(tableName)} ({string.Join(",", names.ToArray())}){outputClause} VALUES ({string.Join(",", values.ToArray())})";
+            if (autoIncrement)
+            {
+                outputClause = _provider.GetInsertOutputClause(primaryKeyName);
+            }
+
+            /* [DV] Generate an INSERT SELECT statement when a SQL suffix is supplied. */
+            var insert = $"INSERT INTO {_provider.EscapeTableName(tableName)} " +
+                         $"({string.Join(",", names)}){outputClause}";
+
+            var parameters = string.Join(",", values);
+
+            if (string.IsNullOrWhiteSpace(sqlSuffix))
+            {
+                command.CommandText = $"{insert} VALUES ({parameters})";
+            }
+            else
+            {
+                command.CommandText = $"{insert} SELECT {parameters} {sqlSuffix}";
+            }
         }
 
         /// <inheritdoc cref="IAlterPoco.Insert(string, string, bool, object)"/>
@@ -2297,37 +2329,74 @@ namespace PetaPoco
 
 #if ASYNC
         /// <inheritdoc cref="IAlterPocoAsync.InsertAsync(CancellationToken, string, string, bool, object)"/>
-        private async Task<object> ExecuteInsertAsync(CancellationToken cancellationToken, string tableName, string primaryKeyName, bool autoIncrement, object poco)
+        async Task<object> ExecuteInsertAsync(CancellationToken token,
+                                              string tableName,
+                                              string primaryKeyName,
+                                              bool autoIncrement,
+                                              object poco,
+                                              // [DV] The next to parameters are a customization
+                                              // to support a WHERE clause.
+                                              string sqlSuffix = null,
+                                              params object[] arguments)
         {
             try
             {
-                await OpenSharedConnectionAsync(cancellationToken).ConfigureAwait(false);
+                await OpenSharedConnectionAsync(token).ConfigureAwait(false);
+
                 try
                 {
-                    using (var cmd = CreateCommand(_sharedConnection, string.Empty))
+                    using (var command = CreateCommand(
+                        _sharedConnection, sqlSuffix ?? string.Empty, arguments))
                     {
-                        var pd = PocoData.ForObject(poco, primaryKeyName, _defaultMapper);
+                        var pocoData = PocoData.ForObject(poco, primaryKeyName, _defaultMapper);
                         var names = new List<string>();
                         var values = new List<string>();
 
-                        PrepareExecuteInsert(tableName, primaryKeyName, autoIncrement, poco, pd, names, values, cmd);
+                        PrepareExecuteInsert(tableName,
+                                             primaryKeyName,
+                                             autoIncrement,
+                                             poco,
+                                             pocoData,
+                                             names,
+                                             values,
+                                             command);
 
                         if (!autoIncrement)
                         {
-                            await ExecuteNonQueryHelperAsync(cancellationToken, cmd).ConfigureAwait(false);
+                            int affectedRows = await ExecuteNonQueryHelperAsync(token, command)
+                                .ConfigureAwait(false);
 
-                            if (primaryKeyName != null && pd.Columns.TryGetValue(primaryKeyName, out var pkColumn))
-                                return pkColumn.GetValue(poco);
-                            else
+                            if (sqlSuffix != null && affectedRows == 0)
+                            {
                                 return null;
+                            }
+
+                            if (primaryKeyName != null &&
+                                pocoData.Columns.TryGetValue(primaryKeyName, out var primaryKeyColumn))
+                            {
+                                return primaryKeyColumn.GetValue(poco);
+                            }
+
+                            return null;
                         }
 
-                        var id = await _provider.ExecuteInsertAsync(cancellationToken, this, cmd, primaryKeyName).ConfigureAwait(false);
+                        var id = await _provider.ExecuteInsertAsync(
+                            token, this, command, primaryKeyName).ConfigureAwait(false);
 
-                        // Assign the ID back to the primary key property
-                        if (primaryKeyName != null && !poco.GetType().Name.Contains("AnonymousType"))
-                            if (pd.Columns.TryGetValue(primaryKeyName, out var pc))
-                                pc.SetValue(poco, pc.ChangeType(id));
+                        if (sqlSuffix != null && (id == null || id == DBNull.Value))
+                        {
+                            return null;
+                        }
+
+                        /* Assign the ID back to the primary key property. */
+                        if (primaryKeyName != null &&
+                            !poco.GetType().Name.Contains("AnonymousType"))
+                        {
+                            if (pocoData.Columns.TryGetValue(primaryKeyName, out var primaryKeyColumn))
+                            {
+                                primaryKeyColumn.SetValue(poco, primaryKeyColumn.ChangeType(id));
+                            }
+                        }
 
                         return id;
                     }
@@ -2337,13 +2406,17 @@ namespace PetaPoco
                     CloseSharedConnection();
                 }
             }
-            catch (Exception x)
+            catch (Exception exception)
             {
-                if (OnException(x))
+                if (OnException(exception))
+                {
                     throw;
+                }
+
                 return null;
             }
         }
+
 #endif
 
         #endregion
